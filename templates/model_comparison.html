@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>QuantumForecast AI — Model Comparison</title>
+  <meta name="description" content="Compare ARIMA, SARIMA, SARIMAX, and Holt-Winters model performance across all top 20 stocks with MAE, RMSE, MAPE, and R² metrics."/>
+  <link rel="stylesheet" href="/static/style.css"/>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-icon">⚡</div>
+    <div class="logo-text">
+      <span class="logo-name">QuantumForecast</span>
+      <span class="logo-tag">AI Platform</span>
+    </div>
+  </div>
+  <nav>
+    <div class="sidebar-section">Navigation</div>
+    <a href="/"                 class="nav-link"><span class="nav-icon">📊</span> Dashboard</a>
+    <a href="/forecast"         class="nav-link"><span class="nav-icon">🔮</span> Forecast</a>
+    <a href="/model-comparison" class="nav-link active"><span class="nav-icon">⚖️</span> Model Comparison</a>
+    <a href="/database"         class="nav-link"><span class="nav-icon">🗄️</span> Database</a>
+    <div class="sidebar-section" style="margin-top:12px;">API</div>
+    <a href="/api/stocks"        class="nav-link" target="_blank"><span class="nav-icon">🔗</span> /api/stocks</a>
+    <a href="/api/model-results" class="nav-link" target="_blank"><span class="nav-icon">🔗</span> /api/model-results</a>
+    <a href="/api/best-models"   class="nav-link" target="_blank"><span class="nav-icon">🔗</span> /api/best-models</a>
+  </nav>
+  <div class="sidebar-footer"><span class="status-dot live"></span> System Online &nbsp;·&nbsp; v2.0</div>
+</aside>
+
+<div class="main-wrapper">
+  <header class="topbar">
+    <div class="topbar-title">Model Comparison <span>ARIMA · SARIMA · SARIMAX · Holt-Winters</span></div>
+    <div class="topbar-right">
+      <div class="search-box">
+        <span class="search-icon">🔍</span>
+        <input type="text" id="compare-search" placeholder="Filter by symbol…"/>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-content fade-in">
+
+    {% if not data_ready %}
+    <div class="alert-banner">⚠️ Run <strong>fetch_top20_data.py</strong> then <strong>train_timeseries_models.py</strong> first.</div>
+    {% endif %}
+
+    <!-- ── Summary KPIs ───────────────────────────────────────────────────── -->
+    {% if best %}
+    <div class="kpi-grid" style="margin-bottom:28px;">
+      <div class="kpi-card" style="--accent-color:#00d4ff;">
+        <div class="kpi-label">Stocks Evaluated</div>
+        <div class="kpi-value">{{ best|length }}</div>
+        <div class="kpi-sub">Best model selected per stock</div>
+        <div class="kpi-icon">📋</div>
+      </div>
+      <div class="kpi-card" style="--accent-color:#00ff88;">
+        <div class="kpi-label">Best Avg RMSE</div>
+        <div class="kpi-value" style="font-size:22px; padding-top:4px;">
+          {{ "%.4f"|format(best|map(attribute='RMSE')|select('number')|list|min) }}
+        </div>
+        <div class="kpi-sub">Lowest RMSE across all stocks</div>
+        <div class="kpi-icon">🎯</div>
+      </div>
+      <div class="kpi-card" style="--accent-color:#7c3aed;">
+        <div class="kpi-label">Total Models Run</div>
+        <div class="kpi-value">{{ summary|length }}</div>
+        <div class="kpi-sub">All model × stock combinations</div>
+        <div class="kpi-icon">🤖</div>
+      </div>
+      <div class="kpi-card" style="--accent-color:#ff9f43;">
+        <div class="kpi-label">Metrics Computed</div>
+        <div class="kpi-value">4</div>
+        <div class="kpi-sub">MAE · RMSE · MAPE · R²</div>
+        <div class="kpi-icon">📐</div>
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- ── RMSE Bar Chart ─────────────────────────────────────────────────── -->
+    {% if best %}
+    <div class="chart-container" style="margin-bottom:28px;">
+      <div class="section-header" style="margin-bottom:16px;">
+        <h2 class="section-title">Best Model RMSE — All Stocks</h2>
+        <span class="badge badge-green">Lower = Better</span>
+      </div>
+      <div style="height:280px;">
+        <canvas id="rmse-chart"></canvas>
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- ── Best Models Table ──────────────────────────────────────────────── -->
+    <div class="section-header" style="margin-bottom:14px;">
+      <h2 class="section-title">Best Model Per Stock</h2>
+      <span class="badge badge-accent">Auto-Selected by RMSE</span>
+    </div>
+
+    <div class="table-wrap" style="margin-bottom:28px;">
+      {% if best %}
+      <table class="data-table" id="compare-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Symbol</th>
+            <th>Best Model</th>
+            <th>MAE</th>
+            <th>RMSE ↑</th>
+            <th>MAPE %</th>
+            <th>R²</th>
+            <th>Accuracy Rating</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in best %}
+          <tr>
+            <td style="color:var(--text-muted); font-size:12px;">{{ loop.index }}</td>
+            <td class="sym">{{ row.Symbol }}</td>
+            <td><span class="model-tag">{{ row.Best_Model }}</span></td>
+            <td class="bold">{{ "%.4f"|format(row.MAE)  if row.MAE  else '—' }}</td>
+            <td class="bold">{{ "%.4f"|format(row.RMSE) if row.RMSE else '—' }}</td>
+            <td style="color:var(--orange);">{{ "%.2f"|format(row.MAPE) if row.MAPE else '—' }}%</td>
+            <td class="{% if row.R2 and row.R2 >= 0.8 %}change-pos{% elif row.R2 and row.R2 >= 0.5 %}bold{% else %}change-neg{% endif %}">
+              {{ "%.4f"|format(row.R2) if row.R2 else '—' }}
+            </td>
+            <td>
+              {% if row.R2 %}
+                {% if row.R2 >= 0.85 %}
+                  <span class="badge badge-green">★ Excellent</span>
+                {% elif row.R2 >= 0.70 %}
+                  <span class="badge badge-accent">Good</span>
+                {% elif row.R2 >= 0.50 %}
+                  <span class="badge badge-orange">Fair</span>
+                {% else %}
+                  <span class="badge badge-red">Weak</span>
+                {% endif %}
+              {% else %}—{% endif %}
+            </td>
+            <td>
+              <a href="/stock/{{ row.Symbol }}" class="btn btn-outline" style="padding:5px 12px; font-size:12px;">
+                Details →
+              </a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <div class="empty-state">
+        <div class="empty-icon">📭</div>
+        <div class="empty-title">No model results found</div>
+        <div class="empty-sub">Run training pipeline first</div>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- ── Full Model Results ─────────────────────────────────────────────── -->
+    <div class="section-header" style="margin-bottom:14px;">
+      <h2 class="section-title">All Model Results</h2>
+      <span class="badge badge-purple">{{ summary|length }} Rows</span>
+    </div>
+
+    <div class="table-wrap">
+      {% if summary %}
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Symbol</th>
+            <th>Model</th>
+            <th>MAE</th>
+            <th>RMSE</th>
+            <th>MAPE %</th>
+            <th>R²</th>
+            <th>Rank</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in summary %}
+          <tr class="{% if (row.Symbol, row.Model) in best_pairs %}best-row{% endif %}">
+            <td class="sym">{{ row.Symbol }}</td>
+            <td>
+              <span class="model-tag">{{ row.Model }}</span>
+              {% if (row.Symbol, row.Model) in best_pairs %}
+                <span class="badge badge-green" style="font-size:10px; margin-left:4px;">★ Best</span>
+              {% endif %}
+            </td>
+            <td class="bold">{{ "%.4f"|format(row.MAE)  if row.MAE  else '—' }}</td>
+            <td class="bold">{{ "%.4f"|format(row.RMSE) if row.RMSE else '—' }}</td>
+            <td style="color:var(--orange);">{{ "%.2f"|format(row.MAPE) if row.MAPE else '—' }}%</td>
+            <td class="{% if row.R2 and row.R2 >= 0.7 %}change-pos{% else %}bold{% endif %}">
+              {{ "%.4f"|format(row.R2) if row.R2 else '—' }}
+            </td>
+            <td class="bold">{{ row.Rank if row.Rank else '—' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <div class="empty-state">
+        <div class="empty-icon">📭</div>
+        <div class="empty-title">No model results found</div>
+        <div class="empty-sub">Run training pipeline first</div>
+      </div>
+      {% endif %}
+    </div>
+
+  </main>
+</div>
+
+<script src="/static/dashboard.js"></script>
+<script>
+  {% if best %}
+  const bestData = {{ best|tojson }};
+  const labels   = bestData.map(r => r.Symbol);
+  const rmses    = bestData.map(r => r.RMSE || 0);
+  renderRMSEBar('rmse-chart', labels, rmses);
+  {% endif %}
+</script>
+</body>
+</html>

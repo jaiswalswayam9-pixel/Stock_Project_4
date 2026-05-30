@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>QuantumForecast AI — {{ symbol }} Stock Analysis</title>
+  <meta name="description" content="Deep-dive stock analysis for {{ symbol }}. View price history, AI forecasts, and model performance metrics."/>
+  <link rel="stylesheet" href="/static/style.css"/>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-icon">⚡</div>
+    <div class="logo-text">
+      <span class="logo-name">QuantumForecast</span>
+      <span class="logo-tag">AI Platform</span>
+    </div>
+  </div>
+  <nav>
+    <div class="sidebar-section">Navigation</div>
+    <a href="/"                 class="nav-link"><span class="nav-icon">📊</span> Dashboard</a>
+    <a href="/forecast"         class="nav-link"><span class="nav-icon">🔮</span> Forecast</a>
+    <a href="/model-comparison" class="nav-link"><span class="nav-icon">⚖️</span> Model Comparison</a>
+    <a href="/database"         class="nav-link"><span class="nav-icon">🗄️</span> Database</a>
+    <div class="sidebar-section" style="margin-top:12px;">API</div>
+    <a href="/api/stocks"        class="nav-link" target="_blank"><span class="nav-icon">🔗</span> /api/stocks</a>
+    <a href="/api/model-results" class="nav-link" target="_blank"><span class="nav-icon">🔗</span> /api/model-results</a>
+    <a href="/api/best-models"   class="nav-link" target="_blank"><span class="nav-icon">🔗</span> /api/best-models</a>
+  </nav>
+  <div class="sidebar-footer"><span class="status-dot live"></span> System Online &nbsp;·&nbsp; v2.0</div>
+</aside>
+
+<div class="main-wrapper">
+  <header class="topbar">
+    <div class="topbar-title">
+      Stock Analysis
+      <span>
+        <a href="/" style="color:var(--text-muted); font-size:12px;">Dashboard</a>
+        &nbsp;/&nbsp; {{ symbol }}
+      </span>
+    </div>
+    <div class="topbar-right">
+      <a href="/forecast" class="btn btn-primary" style="font-size:12px; padding:7px 14px;">🔮 Forecast Tool</a>
+    </div>
+  </header>
+
+  <main class="page-content fade-in">
+
+    {% if not data_ready or not stock %}
+    <div class="alert-banner">⚠️ No data available for {{ symbol }}. Run the data pipeline first.</div>
+    {% else %}
+
+    <!-- ── Stock Hero ──────────────────────────────────────────────────────── -->
+    <div class="stock-hero">
+      <div class="stock-avatar">{{ symbol[:2] }}</div>
+      <div class="stock-hero-info">
+        <div class="stock-hero-name">{{ symbol }}</div>
+        <div class="stock-hero-sub">{{ stock.company }}</div>
+        <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;">
+          <span class="badge badge-purple">Best: {{ stock.best_model }}</span>
+          {% if stock.change >= 0 %}
+          <span class="badge badge-green">▲ {{ "%.2f"|format(stock.change) }}% today</span>
+          {% else %}
+          <span class="badge badge-red">▼ {{ "%.2f"|format(stock.change|abs) }}% today</span>
+          {% endif %}
+        </div>
+      </div>
+      <div class="stock-price-block">
+        <div class="stock-price-big">${{ "%.2f"|format(stock.price) }}</div>
+        <div class="stock-change {% if stock.change >= 0 %}change-pos{% else %}change-neg{% endif %}">
+          {% if stock.change >= 0 %}▲{% else %}▼{% endif %}
+          {{ "%.2f"|format(stock.change|abs) }}%
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Metric Pills ───────────────────────────────────────────────────── -->
+    <div class="grid-4" style="margin-bottom:24px;">
+      <div class="metric-pill">
+        <div class="m-label">Best Model</div>
+        <div class="m-value" style="font-size:14px; color:var(--purple);">{{ stock.best_model }}</div>
+      </div>
+      <div class="metric-pill">
+        <div class="m-label">RMSE</div>
+        <div class="m-value" style="color:var(--accent);">{{ stock.rmse }}</div>
+      </div>
+      <div class="metric-pill">
+        <div class="m-label">MAPE</div>
+        <div class="m-value" style="color:var(--orange);">{{ stock.mape }}%</div>
+      </div>
+      <div class="metric-pill">
+        <div class="m-label">R² Score</div>
+        <div class="m-value" style="color:{% if stock.r2 and stock.r2 >= 0.7 %}var(--green){% else %}var(--red){% endif %};">
+          {{ stock.r2 }}
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Price Chart ────────────────────────────────────────────────────── -->
+    <div class="chart-container" style="margin-bottom:24px;">
+      <div class="section-header" style="margin-bottom:14px;">
+        <h2 class="section-title">Price History — Last 252 Trading Days</h2>
+        <span class="badge badge-accent">{{ symbol }}</span>
+      </div>
+      <div style="height:300px;">
+        <canvas id="price-chart"></canvas>
+      </div>
+    </div>
+
+    <!-- ── Forecast Graph Images ──────────────────────────────────────────── -->
+    <div class="section-header" style="margin-bottom:16px;">
+      <h2 class="section-title">AI Model Forecasts</h2>
+      <span class="badge badge-purple">5 Models Compared</span>
+    </div>
+
+    {% if stock.graph_files.get('Best Forecast') %}
+    <div class="chart-container" style="margin-bottom:20px;">
+      <div class="section-header" style="margin-bottom:10px;">
+        <span class="section-title" style="font-size:14px;">Primary Forecast — {{ stock.best_model }}</span>
+        <span class="badge badge-green">★ Best Model</span>
+      </div>
+      <img src="{{ stock.graph_files['Best Forecast'] }}" class="graph-img" alt="{{ symbol }} best forecast"/>
+    </div>
+    {% endif %}
+
+    <div class="grid-2" style="margin-bottom:24px;">
+      {% for model_name, graph_url in stock.graph_files.items() %}
+      {% if model_name != 'Best Forecast' %}
+      <div class="chart-container">
+        <div class="section-header" style="margin-bottom:10px;">
+          <span class="section-title" style="font-size:13px;">{{ model_name }}</span>
+          {% if model_name == stock.best_model %}
+            <span class="badge badge-green">★ Best Model</span>
+          {% else %}
+            <span class="badge badge-accent">{{ model_name }}</span>
+          {% endif %}
+        </div>
+        <img src="{{ graph_url }}" class="graph-img" alt="{{ model_name }} forecast for {{ symbol }}"/>
+      </div>
+      {% endif %}
+      {% else %}
+      <div class="empty-state" style="grid-column:1/-1;">
+        <div class="empty-icon">📭</div>
+        <div class="empty-title">No forecast graphs found</div>
+        <div class="empty-sub">Run train_timeseries_models.py to generate graphs</div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <!-- ── Model Comparison Chart (for this stock) ───────────────────────── -->
+    {% if stock.comp_graph %}
+    <div class="chart-container" style="margin-bottom:24px;">
+      <div class="section-header" style="margin-bottom:14px;">
+        <h2 class="section-title">RMSE Comparison — {{ symbol }}</h2>
+        <span class="badge badge-orange">All 5 Models</span>
+      </div>
+      <img src="{{ stock.comp_graph }}" class="graph-img" alt="{{ symbol }} model comparison"
+           style="max-height:300px; object-fit:contain;"/>
+    </div>
+    {% endif %}
+
+    <!-- ── Model Results Table ───────────────────────────────────────────── -->
+    <div class="section-header" style="margin-bottom:14px;">
+      <h2 class="section-title">Model Performance Summary</h2>
+    </div>
+
+    <div class="table-wrap">
+      {% if model_rows %}
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Model</th>
+            <th>MAE</th>
+            <th>RMSE</th>
+            <th>MAPE %</th>
+            <th>R²</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in summary %}
+          <tr class="{% if row.Model == stock.best_model %}best-row{% endif %}">
+            <td>
+              <span class="model-tag">{{ row.Model }}</span>
+              {% if row.Model == stock.best_model %}
+                &nbsp;<span class="badge badge-green" style="font-size:10px;">★ Best</span>
+              {% endif %}
+            </td>
+            <td class="bold">{{ "%.4f"|format(row.MAE)  if row.MAE  else '—' }}</td>
+            <td class="bold">{{ "%.4f"|format(row.RMSE) if row.RMSE else '—' }}</td>
+            <td style="color:var(--orange);">{{ "%.2f"|format(row.MAPE) if row.MAPE else '—' }}%</td>
+            <td class="{% if row.R2 and row.R2 >= 0.7 %}change-pos{% else %}bold{% endif %}">
+              {{ "%.4f"|format(row.R2) if row.R2 else '—' }}
+            </td>
+            <td>
+              {% if row.R2 %}
+                {% if row.R2 >= 0.85 %}<span class="badge badge-green">Excellent</span>
+                {% elif row.R2 >= 0.70 %}<span class="badge badge-accent">Good</span>
+                {% elif row.R2 >= 0.50 %}<span class="badge badge-orange">Fair</span>
+                {% else %}<span class="badge badge-red">Weak</span>{% endif %}
+              {% else %}—{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <div class="empty-state">
+        <div class="empty-icon">📭</div>
+        <div class="empty-title">No model results for {{ symbol }}</div>
+        <div class="empty-sub">Run the training script to generate results</div>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- ── Recent Forecast Values ─────────────────────────────────────────── -->
+    {% if recent_forecasts %}
+    <div class="section-header" style="margin-bottom:14px; margin-top:24px;">
+      <h2 class="section-title">Recent Forecast Values</h2>
+      <span class="badge badge-accent">{{ stock.best_model }} — Next 10 Days</span>
+    </div>
+    <div class="table-wrap" style="margin-bottom:24px;">
+      <table class="data-table">
+        <thead>
+          <tr><th>Date</th><th>Forecast Price</th><th>Model</th></tr>
+        </thead>
+        <tbody>
+          {% for f in recent_forecasts %}
+          <tr>
+            <td>{{ f.Date }}</td>
+            <td class="bold">
+              {% if f.Predicted is not none and f.Predicted != '' %}
+                ${{ "%.2f"|format(f.Predicted|float) }}
+              {% elif f.Value is defined and f.Value %}
+                ${{ "%.2f"|format(f.Value|float) }}
+              {% else %}—{% endif %}
+            </td>
+            <td><span class="model-tag">{{ f.Model if f.Model else stock.best_model }}</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+
+    {% endif %}
+
+  </main>
+</div>
+
+<script src="/static/dashboard.js"></script>
+<script>
+  {% if data_ready and stock and chart_json %}
+  const chartData = {{ chart_json|safe }};
+  const labels = chartData.map(r => r.Date);
+  const closes = chartData.map(r => r.Close);
+  renderPriceChart('price-chart', labels, closes);
+  {% endif %}
+</script>
+</body>
+</html>

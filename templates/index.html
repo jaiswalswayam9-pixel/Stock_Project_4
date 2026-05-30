@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>QuantumForecast AI — Market Dashboard</title>
+  <meta name="description" content="AI-powered time-series stock forecasting platform. Monitor top 20 stocks with advanced Naive, ARIMA, SARIMA, SARIMAX and Holt-Winters models."/>
+  <link rel="stylesheet" href="/static/style.css"/>
+</head>
+<body>
+
+<!-- ── Sidebar ──────────────────────────────────────────────────────────────── -->
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-icon">⚡</div>
+    <div class="logo-text">
+      <span class="logo-name">QuantumForecast</span>
+      <span class="logo-tag">AI Platform</span>
+    </div>
+  </div>
+
+  <nav>
+    <div class="sidebar-section">Navigation</div>
+    <a href="/" class="nav-link active" id="nav-home">
+      <span class="nav-icon">📊</span> Dashboard
+    </a>
+    <a href="/forecast" class="nav-link" id="nav-forecast">
+      <span class="nav-icon">🔮</span> Forecast
+    </a>
+    <a href="/model-comparison" class="nav-link" id="nav-compare">
+      <span class="nav-icon">⚖️</span> Model Comparison
+    </a>
+    <a href="/database" class="nav-link" id="nav-db">
+      <span class="nav-icon">🗄️</span> Database
+    </a>
+
+    <div class="sidebar-section" style="margin-top:12px;">API Endpoints</div>
+    <a href="/api/stocks" class="nav-link" target="_blank">
+      <span class="nav-icon">🔗</span> /api/stocks
+    </a>
+    <a href="/api/model-results" class="nav-link" target="_blank">
+      <span class="nav-icon">🔗</span> /api/model-results
+    </a>
+    <a href="/api/best-models" class="nav-link" target="_blank">
+      <span class="nav-icon">🔗</span> /api/best-models
+    </a>
+  </nav>
+
+  <div class="sidebar-footer">
+    <span class="status-dot live"></span>
+    System Online &nbsp;·&nbsp; v2.0
+  </div>
+</aside>
+
+<!-- ── Main ─────────────────────────────────────────────────────────────────── -->
+<div class="main-wrapper">
+  <header class="topbar">
+    <div class="topbar-title">
+      Market Dashboard
+      <span>Top Equities by Market Cap</span>
+    </div>
+    <div class="topbar-right">
+      <div class="market-badge">
+        <span>●</span> Markets Open
+      </div>
+      <div class="search-box">
+        <span class="search-icon">🔍</span>
+        <input type="text" id="stock-search" placeholder="Search ticker or company…"/>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-content fade-in">
+
+    {% if not data_ready %}
+    <div class="alert-banner">
+      ⚠️ &nbsp; Database not found. Please run <strong>python fetch_top20_data.py</strong>
+      then <strong>python train_timeseries_models.py</strong> to populate data.
+    </div>
+    {% endif %}
+
+    <!-- ── KPI Cards ─────────────────────────────────────────────────────── -->
+    <div class="kpi-grid">
+      <div class="kpi-card" style="--accent-color: #00d4ff;">
+        <div class="kpi-label">Total Stocks Analyzed</div>
+        <div class="kpi-value">{{ kpi_total }}</div>
+        <div class="kpi-sub">Top market cap equities</div>
+        <div class="kpi-icon">📈</div>
+      </div>
+      <div class="kpi-card" style="--accent-color: #7c3aed;">
+        <div class="kpi-label">Total Models Tested</div>
+        <div class="kpi-value">{{ kpi_models }}</div>
+        <div class="kpi-sub">Naive · ARIMA · SARIMA · SARIMAX · Holt-Winters</div>
+        <div class="kpi-icon">🤖</div>
+      </div>
+      <div class="kpi-card" style="--accent-color: #00ff88;">
+        <div class="kpi-label">Best Average Model</div>
+        <div class="kpi-value" style="font-size:18px; padding-top:6px;">{{ kpi_best_model }}</div>
+        <div class="kpi-sub">Lowest mean RMSE across portfolio</div>
+        <div class="kpi-icon">🏆</div>
+      </div>
+      <div class="kpi-card" style="--accent-color: #ff9f43;">
+        <div class="kpi-label">Latest Analysis Summary</div>
+        <div class="kpi-value" style="font-size:14px; padding-top:6px; line-height:1.4;">{{ kpi_analysis_summary }}</div>
+        <div class="kpi-sub">Top pick: {{ kpi_lowest_mape_stock }}</div>
+        <div class="kpi-icon">📊</div>
+      </div>
+    </div>
+
+    <!-- ── Stocks Table ───────────────────────────────────────────────────── -->
+    <div class="section-header">
+      <h2 class="section-title">Live Stock Overview</h2>
+      <span class="badge badge-accent">{{ stocks|length }} Stocks</span>
+    </div>
+
+    <div class="table-wrap">
+      {% if stocks %}
+      <table class="data-table" id="stocks-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Symbol</th>
+            <th>Company</th>
+            <th>Last Price</th>
+            <th>Change</th>
+            <th>Best Model</th>
+            <th>RMSE</th>
+            <th>MAPE %</th>
+            <th>R²</th>
+            <th>Trend (30d)</th>
+            <th>Details</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for s in stocks %}
+          <tr class="fade-in">
+            <td style="color:var(--text-muted); font-size:12px;">{{ loop.index }}</td>
+            <td class="sym">{{ s.symbol }}</td>
+            <td style="max-width:160px; overflow:hidden; text-overflow:ellipsis;">
+              {{ s.company[:28] }}{% if s.company|length > 28 %}…{% endif %}
+            </td>
+            <td class="bold">${{ "%.2f"|format(s.price) }}</td>
+            <td class="{% if s.change >= 0 %}change-pos{% else %}change-neg{% endif %}">
+              {% if s.change >= 0 %}▲{% else %}▼{% endif %}
+              {{ "%.2f"|format(s.change|abs) }}%
+            </td>
+            <td><span class="model-tag">{{ s.best_model }}</span></td>
+            <td class="bold" style="font-size:12px;">{{ s.rmse }}</td>
+            <td style="font-size:12px; color:var(--orange);">{{ s.mape }}%</td>
+            <td class="{% if s.r2 >= 0.7 %}change-pos{% elif s.r2 >= 0 %}bold{% else %}change-neg{% endif %}">
+              {{ s.r2 }}
+            </td>
+            <td>
+              <canvas id="spark-{{ loop.index }}"
+                      class="sparkline"
+                      data-sparkline='{{ s.sparkline|tojson }}'></canvas>
+            </td>
+            <td>
+              <a href="/stock/{{ s.symbol }}" class="btn btn-outline" style="padding:5px 12px; font-size:12px;">
+                View →
+              </a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <div class="empty-state">
+        <div class="empty-icon">📭</div>
+        <div class="empty-title">No data available</div>
+        <div class="empty-sub">Run the data pipeline and training scripts to populate this dashboard.</div>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- ── Global Analytics Section ──────────────────────────────────────── -->
+    <div class="section-header" style="margin-top: 32px; margin-bottom: 16px;">
+      <h2 class="section-title">Global AI Engine Analytics</h2>
+      <span class="badge badge-purple">Platform Summary Performance</span>
+    </div>
+
+    <div class="grid-2" style="margin-bottom: 24px;">
+      <div class="chart-container">
+        <div class="section-header" style="margin-bottom:12px;">
+          <span class="section-title" style="font-size:13.5px; font-weight:600;">Model Error Heatmap</span>
+        </div>
+        <img src="/static/graphs/performance_heatmap.png" class="graph-img" alt="Performance Heatmap"
+             onerror="this.parentElement.innerHTML='<div class=\'empty-state\'><div class=\'empty-icon\'>📊</div><div class=\'empty-title\'>Heatmap not generated</div><div class=\'empty-sub\'>Run training pipeline to generate global charts</div></div>'"/>
+      </div>
+      <div class="chart-container">
+        <div class="section-header" style="margin-bottom:12px;">
+          <span class="section-title" style="font-size:13.5px; font-weight:600;">Model Winner Distribution</span>
+        </div>
+        <img src="/static/graphs/best_model_distribution.png" class="graph-img" alt="Best Model Distribution"
+             onerror="this.parentElement.innerHTML='<div class=\'empty-state\'><div class=\'empty-icon\'>📊</div><div class=\'empty-title\'>Distribution not generated</div><div class=\'empty-sub\'>Run training pipeline to generate global charts</div></div>'"/>
+      </div>
+    </div>
+
+    <div class="grid-2" style="margin-bottom: 28px;">
+      <div class="chart-container">
+        <div class="section-header" style="margin-bottom:12px;">
+          <span class="section-title" style="font-size:13.5px; font-weight:600;">Forecast Accuracy Leaderboard (Lowest MAPE)</span>
+        </div>
+        <img src="/static/graphs/mape_ranking.png" class="graph-img" alt="MAPE Ranking"
+             onerror="this.parentElement.innerHTML='<div class=\'empty-state\'><div class=\'empty-icon\'>📊</div><div class=\'empty-title\'>MAPE Ranking not generated</div><div class=\'empty-sub\'>Run training pipeline to generate global charts</div></div>'"/>
+      </div>
+      <div class="chart-container">
+        <div class="section-header" style="margin-bottom:12px;">
+          <span class="section-title" style="font-size:13.5px; font-weight:600;">Model RMSE Leaderboard</span>
+        </div>
+        <img src="/static/graphs/rmse_ranking.png" class="graph-img" alt="RMSE Ranking"
+             onerror="this.parentElement.innerHTML='<div class=\'empty-state\'><div class=\'empty-icon\'>📊</div><div class=\'empty-title\'>RMSE Ranking not generated</div><div class=\'empty-sub\'>Run training pipeline to generate global charts</div></div>'"/>
+      </div>
+    </div>
+
+    <!-- ── Footer info ────────────────────────────────────────────────────── -->
+    <div style="margin-top:24px; display:flex; gap:16px; flex-wrap:wrap;">
+      <div class="card" style="flex:1; min-width:200px; padding:16px 20px;">
+        <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.8px; margin-bottom:6px;">Data Source</div>
+        <div style="font-size:13px; color:var(--text-primary); font-weight:600;">Yahoo Finance (yfinance)</div>
+        <div style="font-size:12px; color:var(--text-muted); margin-top:3px;">5-year daily OHLCV data</div>
+      </div>
+      <div class="card" style="flex:1; min-width:200px; padding:16px 20px;">
+        <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.8px; margin-bottom:6px;">Models Used</div>
+        <div style="font-size:13px; color:var(--text-primary); font-weight:600;">Naive · ARIMA · SARIMA · SARIMAX · Holt-Winters</div>
+        <div style="font-size:12px; color:var(--text-muted); margin-top:3px;">Evaluated on MAE, RMSE, MAPE, R²</div>
+      </div>
+      <div class="card" style="flex:1; min-width:200px; padding:16px 20px;">
+        <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.8px; margin-bottom:6px;">Quick Actions</div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:6px;">
+          <a href="/forecast"          class="btn btn-primary"  style="font-size:12px; padding:6px 14px;">🔮 Forecast</a>
+          <a href="/model-comparison"  class="btn btn-outline"  style="font-size:12px; padding:6px 14px;">⚖️ Compare</a>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script src="/static/dashboard.js"></script>
+<script>
+  // Render sparklines after DOM ready (canvas IDs are dynamic)
+  document.querySelectorAll('[data-sparkline]').forEach(canvas => {
+    const data = JSON.parse(canvas.getAttribute('data-sparkline') || '[]');
+    drawSparkline(canvas.id, data);
+  });
+</script>
+</body>
+</html>

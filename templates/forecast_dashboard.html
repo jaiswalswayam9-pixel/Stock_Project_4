@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>QuantumForecast AI — Forecast Dashboard</title>
+  <meta name="description" content="Interactive AI stock price forecasting. Select any stock and view Naive, ARIMA, SARIMA, SARIMAX and Holt-Winters predictions."/>
+  <link rel="stylesheet" href="/static/style.css"/>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-icon">⚡</div>
+    <div class="logo-text">
+      <span class="logo-name">QuantumForecast</span>
+      <span class="logo-tag">AI Platform</span>
+    </div>
+  </div>
+  <nav>
+    <div class="sidebar-section">Navigation</div>
+    <a href="/"                class="nav-link">  <span class="nav-icon">📊</span> Dashboard</a>
+    <a href="/forecast"        class="nav-link active"><span class="nav-icon">🔮</span> Forecast</a>
+    <a href="/model-comparison"class="nav-link">  <span class="nav-icon">⚖️</span> Model Comparison</a>
+    <a href="/database"        class="nav-link">  <span class="nav-icon">🗄️</span> Database</a>
+    <div class="sidebar-section" style="margin-top:12px;">API</div>
+    <a href="/api/stocks"        class="nav-link" target="_blank"><span class="nav-icon">🔗</span> /api/stocks</a>
+    <a href="/api/model-results" class="nav-link" target="_blank"><span class="nav-icon">🔗</span> /api/model-results</a>
+    <a href="/api/best-models"   class="nav-link" target="_blank"><span class="nav-icon">🔗</span> /api/best-models</a>
+  </nav>
+  <div class="sidebar-footer"><span class="status-dot live"></span> System Online &nbsp;·&nbsp; v2.0</div>
+</aside>
+
+<div class="main-wrapper">
+  <header class="topbar">
+    <div class="topbar-title">Forecast Dashboard <span>AI-Powered Price Predictions</span></div>
+    <div class="topbar-right">
+      <div class="search-box">
+        <span class="search-icon">🔍</span>
+        <input type="text" id="forecast-search" placeholder="Filter by symbol…"/>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-content fade-in">
+
+    {% if not data_ready %}
+    <div class="alert-banner">
+      ⚠️ &nbsp; No data found. Run <strong>fetch_top20_data.py</strong> then <strong>train_timeseries_models.py</strong> first.
+    </div>
+    {% endif %}
+
+    <!-- ── Best Model Cards ──────────────────────────────────────────────── -->
+    {% if best_cards %}
+    <div class="section-header" style="margin-bottom:16px;">
+      <h2 class="section-title">Best Model Per Stock</h2>
+      <span class="badge badge-green">{{ best_cards|length }} Equities</span>
+    </div>
+    <div class="grid-3" style="margin-bottom:28px;" id="forecast-cards">
+      {% for card in best_cards %}
+      <div class="card forecast-card" data-symbol="{{ card.symbol }}">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <span class="sym" style="font-size:16px;">{{ card.symbol }}</span>
+          <span class="model-tag">{{ card.best_model }}</span>
+        </div>
+        {% if card.graph_url %}
+        <img src="{{ card.graph_url }}" class="graph-img" alt="{{ card.symbol }} forecast"
+             style="margin-bottom:10px; max-height:160px; object-fit:contain;"
+             onerror="this.style.display='none'"/>
+        {% endif %}
+        <div style="display:flex; gap:12px; font-size:12px; color:var(--text-muted);">
+          <span>RMSE: <strong style="color:var(--accent);">{{ card.rmse }}</strong></span>
+          <span>MAPE: <strong style="color:var(--orange);">{{ card.mape }}%</strong></span>
+          <span>R²: <strong style="color:var(--green);">{{ card.r2 }}</strong></span>
+        </div>
+        <a href="/stock/{{ card.symbol }}" class="btn btn-outline" style="margin-top:12px; width:100%; justify-content:center; font-size:12px;">
+          View Details →
+        </a>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <!-- ── Controls ──────────────────────────────────────────────────────── -->
+    <div class="card" style="margin-bottom:24px;">
+      <h2 class="section-title" style="margin-bottom:16px;">Select Stock & View Forecast</h2>
+      <div class="control-bar">
+        <select id="stock-selector" onchange="onStockChange()">
+          <option value="">— Choose a stock —</option>
+          {% for sym in symbols %}
+          <option value="{{ sym }}">{{ sym }}</option>
+          {% endfor %}
+        </select>
+        <select id="model-selector">
+          <option value="Naive Forecast">Naive Forecast</option>
+          <option value="ARIMA">ARIMA</option>
+          <option value="SARIMA">SARIMA</option>
+          <option value="SARIMAX">SARIMAX</option>
+          <option value="Holt-Winters">Holt-Winters</option>
+        </select>
+        <button class="btn btn-primary" onclick="loadForecast()">🔮 Load Forecast</button>
+        <button class="btn btn-outline"  onclick="clearChart()">✕ Clear</button>
+      </div>
+
+      <!-- Status strip -->
+      <div id="status-strip" style="display:none; margin-top:12px;">
+        <div class="badge badge-accent" id="status-badge"></div>
+      </div>
+    </div>
+
+    <!-- ── Charts Grid ────────────────────────────────────────────────────── -->
+    <div class="grid-2" style="margin-bottom:24px;">
+      <!-- Historical price chart -->
+      <div class="chart-container">
+        <div class="section-header" style="margin-bottom:14px;">
+          <h3 class="section-title">Price History (Historical Close)</h3>
+          <span class="badge badge-green" id="hist-badge">Loading…</span>
+        </div>
+        <div style="height:260px;">
+          <canvas id="hist-chart"></canvas>
+        </div>
+      </div>
+
+      <!-- Forecast image from training -->
+      <div class="chart-container">
+        <div class="section-header" style="margin-bottom:14px;">
+          <h3 class="section-title">Model Forecast (Validation Test)</h3>
+          <span class="badge badge-purple" id="model-badge">Select a stock</span>
+        </div>
+        <div style="height:260px; display:flex; align-items:center; justify-content:center;" id="forecast-img-wrap">
+          <div class="empty-state" style="padding:20px;">
+            <div class="empty-icon">🔮</div>
+            <div class="empty-title">No forecast loaded</div>
+            <div class="empty-sub">Select a stock and model above</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Metrics Row ─────────────────────────────────────────────────────── -->
+    <div class="section-header" style="margin-bottom:14px;">
+      <h2 class="section-title">Model Performance Metrics</h2>
+    </div>
+    <div id="metrics-container">
+      <div class="grid-4">
+        <div class="metric-pill"><div class="m-label">MAE</div><div class="m-value" id="m-mae">—</div></div>
+        <div class="metric-pill"><div class="m-label">RMSE</div><div class="m-value" id="m-rmse">—</div></div>
+        <div class="metric-pill"><div class="m-label">MAPE %</div><div class="m-value" id="m-mape">—</div></div>
+        <div class="metric-pill"><div class="m-label">R² Score</div><div class="m-value" id="m-r2">—</div></div>
+      </div>
+    </div>
+
+    <!-- ── Model Images Strip ─────────────────────────────────────────────── -->
+    <div style="margin-top:28px;" id="all-graphs-section" style="display:none;">
+      <div class="section-header" style="margin-bottom:16px;">
+        <h2 class="section-title">All Model Forecasts</h2>
+        <span class="badge badge-accent" id="symbol-label-all"></span>
+      </div>
+      <div class="grid-2" id="all-graphs-grid"></div>
+    </div>
+
+  </main>
+</div>
+
+<script src="/static/dashboard.js"></script>
+<script>
+  let histChart = null;
+
+  function onStockChange() {
+    const sym = document.getElementById('stock-selector').value;
+    if (sym) loadHistoryChart(sym);
+  }
+
+  async function loadHistoryChart(symbol) {
+    try {
+      const data = await fetchJSON(`/api/forecast/${symbol}`);
+      if (data.status !== 'ok') return;
+
+      const labels = data.history.map(r => r.Date);
+      const values = data.history.map(r => r.Close);
+
+      document.getElementById('hist-badge').textContent = `${symbol} — ${labels.length} days`;
+
+      if (histChart) { histChart.destroy(); histChart = null; }
+      const canvas = document.getElementById('hist-chart');
+      canvas.style.display = 'block';
+      histChart = renderPriceChart('hist-chart', labels, values);
+    } catch(e) {
+      console.error(e);
+    }
+  }
+
+  async function loadForecast() {
+    const sym   = document.getElementById('stock-selector').value;
+    const model = document.getElementById('model-selector').value;
+
+    if (!sym) { alert('Please select a stock first.'); return; }
+
+    // Update model badge
+    document.getElementById('model-badge').textContent = `${model} — ${sym}`;
+
+    // Show forecast graph image
+    const slug = model.replace(/ /g, '_');
+    const imgUrl = `/static/graphs/${sym}_${slug}.png`;
+    document.getElementById('forecast-img-wrap').innerHTML =
+      `<img src="${imgUrl}" class="graph-img" alt="${sym} ${model} forecast"
+            onerror="this.parentElement.innerHTML='<div class=\'empty-state\'><div class=\'empty-icon\'>📭</div><div class=\'empty-title\'>Graph not found</div><div class=\'empty-sub\'>Train models to generate graphs</div></div>'"
+            style="max-height:255px; object-fit:contain;"/>`;
+
+    // Load metrics from API
+    try {
+      const data = await fetchJSON('/api/model-results');
+      const row  = (data.results || []).find(r => r.Symbol === sym && r.Model === model);
+      if (row) {
+        document.getElementById('m-mae').textContent  = row.MAE  != null ? row.MAE.toFixed(4)  : '—';
+        document.getElementById('m-rmse').textContent = row.RMSE != null ? row.RMSE.toFixed(4) : '—';
+        document.getElementById('m-mape').textContent = row.MAPE != null ? row.MAPE.toFixed(2) + '%' : '—';
+        document.getElementById('m-r2').textContent   = row.R2   != null ? row.R2.toFixed(4)   : '—';
+      }
+    } catch(e) { console.error(e); }
+
+    // Show all model graphs
+    const models = ['Naive Forecast','ARIMA','SARIMA','SARIMAX','Holt-Winters'];
+    const colors = ['badge-red','badge-accent','badge-green','badge-orange','badge-purple'];
+    let grid = '';
+    models.forEach((m, i) => {
+      const s = m.replace(' ', '_');
+      grid += `
+        <div class="chart-container">
+          <div class="section-header" style="margin-bottom:10px;">
+            <span class="section-title" style="font-size:13px;">${m}</span>
+            <span class="badge ${colors[i]}">${m}</span>
+          </div>
+          <img src="/static/graphs/${sym}_${s}.png" class="graph-img"
+               onerror="this.style.display='none'"
+               alt="${m} forecast for ${sym}"/>
+        </div>`;
+    });
+
+    document.getElementById('symbol-label-all').textContent = sym;
+    document.getElementById('all-graphs-grid').innerHTML = grid;
+    document.getElementById('all-graphs-section').style.display = 'block';
+
+    // Load history chart too
+    loadHistoryChart(sym);
+  }
+
+  function clearChart() {
+    if (histChart) { histChart.destroy(); histChart = null; }
+    document.getElementById('forecast-img-wrap').innerHTML =
+      `<div class="empty-state" style="padding:20px;"><div class="empty-icon">🔮</div>
+       <div class="empty-title">No forecast loaded</div>
+       <div class="empty-sub">Select a stock and model above</div></div>`;
+    ['m-mae','m-rmse','m-mape','m-r2'].forEach(id => document.getElementById(id).textContent = '—');
+    document.getElementById('model-badge').textContent = 'Select a stock';
+    document.getElementById('hist-badge').textContent  = 'Loading…';
+    document.getElementById('all-graphs-section').style.display = 'none';
+  }
+</script>
+<script>
+  document.getElementById('forecast-search')?.addEventListener('input', function() {
+    const q = this.value.toLowerCase();
+    document.querySelectorAll('.forecast-card').forEach(card => {
+      card.style.display = card.dataset.symbol.toLowerCase().includes(q) ? '' : 'none';
+    });
+  });
+</script>
+</body>
+</html>

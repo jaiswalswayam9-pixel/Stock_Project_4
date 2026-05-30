@@ -1,0 +1,8 @@
+flask
+pandas
+numpy
+yfinance
+statsmodels
+scikit-learn
+matplotlib
+plotly

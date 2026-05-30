@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>QuantumForecast AI — Database Browser</title>
+  <meta name="description" content="Browse and inspect the QuantumForecast AI SQLite database tables: stock prices, processed data, model results, and best models."/>
+  <link rel="stylesheet" href="/static/style.css"/>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-icon">⚡</div>
+    <div class="logo-text">
+      <span class="logo-name">QuantumForecast</span>
+      <span class="logo-tag">AI Platform</span>
+    </div>
+  </div>
+  <nav>
+    <div class="sidebar-section">Navigation</div>
+    <a href="/"                 class="nav-link"><span class="nav-icon">📊</span> Dashboard</a>
+    <a href="/forecast"         class="nav-link"><span class="nav-icon">🔮</span> Forecast</a>
+    <a href="/model-comparison" class="nav-link"><span class="nav-icon">⚖️</span> Model Comparison</a>
+    <a href="/database"         class="nav-link active"><span class="nav-icon">🗄️</span> Database</a>
+    <div class="sidebar-section" style="margin-top:12px;">API</div>
+    <a href="/api/stocks"        class="nav-link" target="_blank"><span class="nav-icon">🔗</span> /api/stocks</a>
+    <a href="/api/model-results" class="nav-link" target="_blank"><span class="nav-icon">🔗</span> /api/model-results</a>
+    <a href="/api/best-models"   class="nav-link" target="_blank"><span class="nav-icon">🔗</span> /api/best-models</a>
+  </nav>
+  <div class="sidebar-footer"><span class="status-dot live"></span> System Online &nbsp;·&nbsp; v2.0</div>
+</aside>
+
+<div class="main-wrapper">
+  <header class="topbar">
+    <div class="topbar-title">Database Browser <span>SQLite — quantumforecast.db</span></div>
+    <div class="topbar-right">
+      <div class="market-badge">
+        <span>🗄️</span> {{ total }} Records
+      </div>
+    </div>
+  </header>
+
+  <main class="page-content fade-in">
+
+    {% if not data_ready %}
+    <div class="alert-banner">⚠️ Database not found. Run <strong>fetch_top20_data.py</strong> then <strong>train_timeseries_models.py</strong>.</div>
+    {% endif %}
+
+    <!-- ── Table Tabs ─────────────────────────────────────────────────────── -->
+    <div class="tab-bar" style="margin-bottom:20px;">
+      {% for t in tables %}
+      <a href="/database?table={{ t }}&page=1"
+         class="tab-btn {% if t == table %}active{% endif %}">
+        {% if t == 'stocks' %}🏢 Stocks
+        {% elif t == 'stock_prices' %}📈 Stock Prices
+        {% elif t == 'processed_data' %}🔧 Processed Data
+        {% elif t == 'model_results' %}📊 Model Results
+        {% elif t == 'forecast_results' %}🔮 Forecast Results
+        {% else %}{{ t }}{% endif %}
+      </a>
+      {% endfor %}
+    </div>
+
+    <!-- ── Table Info Strip ────────────────────────────────────────────────── -->
+    <div class="section-header" style="margin-bottom:14px;">
+      <h2 class="section-title">{{ table }}</h2>
+      <div style="display:flex; gap:8px;">
+        <span class="badge badge-accent">{{ total }} rows total</span>
+        <span class="badge badge-purple">Page {{ page }} / {{ pages }}</span>
+      </div>
+    </div>
+
+    <!-- ── Data Table ─────────────────────────────────────────────────────── -->
+    <div class="table-wrap">
+      {% if rows %}
+      <div style="overflow-x:auto;">
+        <table class="data-table" id="db-table">
+          <thead>
+            <tr>
+              {% for col in rows[0].keys() %}
+              <th>{{ col }}</th>
+              {% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in rows %}
+            <tr>
+              {% for val in row.values() %}
+              <td>
+                {% if val is none %}
+                  <span style="color:var(--text-muted); font-size:11px;">NULL</span>
+                {% elif val|string|length > 20 %}
+                  <span title="{{ val }}">{{ val|string|truncate(20, True, '…') }}</span>
+                {% else %}
+                  {{ val }}
+                {% endif %}
+              </td>
+              {% endfor %}
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- ── Pagination ────────────────────────────────────────────────────── -->
+      <div class="pagination">
+        <div class="page-info">
+          Showing rows {{ (page-1)*50 + 1 }}–{{ [(page*50), total]|min }} of {{ total }}
+        </div>
+        <div class="page-btns">
+          <a href="/database?table={{ table }}&page=1"
+             class="page-btn {% if page == 1 %}btn-disabled{% endif %}">«</a>
+          <a href="/database?table={{ table }}&page={{ [page-1, 1]|max }}"
+             class="page-btn {% if page == 1 %}btn-disabled{% endif %}">‹</a>
+
+          {% for p in range([1, page-2]|max, [pages+1, page+3]|min) %}
+          <a href="/database?table={{ table }}&page={{ p }}"
+             class="page-btn {% if p == page %}active{% endif %}">{{ p }}</a>
+          {% endfor %}
+
+          <a href="/database?table={{ table }}&page={{ [page+1, pages]|min }}"
+             class="page-btn {% if page == pages %}btn-disabled{% endif %}">›</a>
+          <a href="/database?table={{ table }}&page={{ pages }}"
+             class="page-btn {% if page == pages %}btn-disabled{% endif %}">»</a>
+        </div>
+      </div>
+
+      {% else %}
+      <div class="empty-state">
+        <div class="empty-icon">🗄️</div>
+        <div class="empty-title">Table is empty</div>
+        <div class="empty-sub">Run the data pipeline and training scripts to populate the database</div>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- ── Schema Info ───────────────────────────────────────────────────── -->
+    <div class="grid-2" style="margin-top:24px;">
+      <div class="card">
+        <div class="section-title" style="margin-bottom:12px; font-size:13px;">Database Tables</div>
+        <table class="data-table" style="font-size:12px;">
+          <thead><tr><th>Table</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr><td class="sym" style="font-size:11px;">stocks</td><td>Top equities metadata (symbol, company, market cap)</td></tr>
+            <tr><td class="sym" style="font-size:11px;">stock_prices</td><td>Raw OHLCV data from yfinance</td></tr>
+            <tr><td class="sym" style="font-size:11px;">processed_data</td><td>Feature-engineered dataset</td></tr>
+            <tr><td class="sym" style="font-size:11px;">model_results</td><td>All model × stock metrics (MAE, RMSE, MAPE, R², Rank)</td></tr>
+            <tr><td class="sym" style="font-size:11px;">forecast_results</td><td>Actual & forecasted price series</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="card">
+        <div class="section-title" style="margin-bottom:12px; font-size:13px;">Quick API Access</div>
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          {% for url, label in [('/api/stocks','All Stocks + Best Model'),('/api/model-results','All Model Metrics'),('/api/best-models','Best Models Per Stock')] %}
+          <a href="{{ url }}" target="_blank"
+             style="display:flex; align-items:center; justify-content:space-between;
+                    background:var(--bg-secondary); border:1px solid var(--border);
+                    border-radius:6px; padding:10px 14px; color:var(--text-secondary);
+                    font-size:12px; font-family:var(--font-mono); transition:var(--transition);"
+             onmouseover="this.style.borderColor='var(--accent)'; this.style.color='var(--accent)'"
+             onmouseout="this.style.borderColor='var(--border)'; this.style.color='var(--text-secondary)'">
+            <span>{{ url }}</span>
+            <span style="font-family:var(--font); font-size:11px; color:var(--text-muted);">{{ label }} →</span>
+          </a>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script src="/static/dashboard.js"></script>
+</body>
+</html>
